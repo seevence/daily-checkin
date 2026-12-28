@@ -33,7 +33,8 @@ Write-Log "===== 每日签到开始 ====="
 $updateScript = Join-Path $root "update_scripts.ps1"
 if (Test-Path $updateScript) {
     Write-Log "[更新] 同步上游脚本"
-    $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $updateScript 2>&1
+    # 同进程内执行，避免再起一个 powershell.exe 导致控制台窗口闪出
+    $out = & $updateScript 2>&1
     $out | ForEach-Object { Write-Log ("[更新] " + $_) }
 } else {
     Write-Log "[更新] 未找到 update_scripts.ps1，跳过"

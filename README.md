@@ -16,6 +16,8 @@
 ```
 daily_checkin/
 ├── run_checkin.ps1       # 统一入口：更新 → Trae → WorkBuddy 国内 → 国际版 → 豆包状态
+├── run_checkin_hidden.vbs# 无窗口启动器（任务计划用）
+├── notify.ps1            # 失败弹窗
 ├── update_scripts.ps1    # 同步上游脚本
 ├── register_task.ps1     # 注册 Windows 每日定时任务
 ├── trae/                 # Trae 复用脚本（Node）
@@ -63,10 +65,15 @@ powershell -ExecutionPolicy Bypass -File .\register_task.ps1 -Time "09:10"
 - 每天 09:10 定时运行；
 - 每次登录 Windows 后 1 分钟补跑一次（电脑当天没按时开机，也能在登录后补签当天）。
 
-以当前用户身份运行，窗口隐藏；`MultipleInstances=IgnoreNew`，两条触发同时命中也不会并发。删除任务：
+以当前用户身份运行，`MultipleInstances=IgnoreNew`，两条触发同时命中也不会并发。
+
+**全程无窗口**：任务动作不是 `powershell.exe`，而是 `wscript.exe //B //Nologo run_checkin_hidden.vbs`，由 VBS 以 `Run(cmd, 0, True)` 隐藏启动 PowerShell；`run_checkin.ps1` 内部同步上游脚本也改为同进程执行，不再派生第二个 `powershell.exe`。需要你看到的只有两种情况：手动运行时停留的 15 秒，以及签到失败时的置顶弹窗。
+
+删除任务：
 
 ```powershell
 Unregister-ScheduledTask -TaskName DailyCheckin -Confirm:$false
+Unregister-ScheduledTask -TaskName DoubaoCheckin -Confirm:$false
 ```
 
 ## 前置条件
