@@ -1,0 +1,8 @@
+logs/
+backups/
+__pycache__/
+workbuddy/accounts/
+workbuddy/signin.log
+tools/node_modules/
+doubao-cdp/logs/
+doubao-cdp/apps_config.json
