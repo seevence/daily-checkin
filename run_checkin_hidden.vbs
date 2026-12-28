@@ -5,7 +5,7 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 Set sh = CreateObject("WScript.Shell")
 dir = fso.GetParentFolderName(WScript.ScriptFullName)
 ps = sh.ExpandEnvironmentStrings("%SystemRoot%") & "\System32\WindowsPowerShell\v1.0\powershell.exe"
-cmd = """" & ps & """ -NoProfile -NonInteractive -ExecutionPolicy Bypass -File """ & dir & "\run_checkin.ps1"" -NoPause"
+cmd = """" & ps & """ -NoProfile -NonInteractive -ExecutionPolicy Bypass -File """ & dir & "\run_checkin.ps1"""
 ' 0 = 隐藏窗口，True = 等脚本跑完，方便任务计划拿到真实退出码
 rc = sh.Run(cmd, 0, True)
 WScript.Quit rc

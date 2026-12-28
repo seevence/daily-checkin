@@ -1,7 +1,5 @@
 ﻿# 每日签到：Trae（Node）+ WorkBuddy（Python）
-# 由 Windows 任务计划调用，也可手动执行
-# 计划任务传 -NoPause：没有人看输出，结束时不必停留；手动运行不传，保留 15 秒查看时间
-param([switch]$NoPause)
+# 由 Windows 任务计划调用，也可手动执行；全程无窗口，不停留
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 # 统一按 UTF-8 解码 node/python 的输出，避免中文在日志里乱码
@@ -120,11 +118,6 @@ if ($node -and (Test-Path $doubaoProbe)) {
 }
 
 Write-Log "===== 每日签到结束 ====="
-
-# 只有手动运行才停留查看输出；计划任务传了 -NoPause，直接退出
-if (-not $NoPause) {
-    Start-Sleep -Seconds 15
-}
 
 # 有失败就弹窗，附上每个平台的具体原因（无人值守时也会显示在桌面）
 if ($failures.Count -gt 0) {

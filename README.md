@@ -44,7 +44,7 @@ node .\tools\node_modules\dsh-checkin-all\bin\dsh-checkin-all.js login buddy-int
 ## 手动运行
 
 ```powershell
-# 两个平台一起签到（结束后窗口停留 15 秒便于查看）
+# 两个平台一起签到（全程不停留，跑完即退出）
 powershell -ExecutionPolicy Bypass -File .\run_checkin.ps1
 
 # 单独调试
@@ -67,7 +67,7 @@ powershell -ExecutionPolicy Bypass -File .\register_task.ps1 -Time "09:10"
 
 以当前用户身份运行，`MultipleInstances=IgnoreNew`，两条触发同时命中也不会并发。
 
-**全程无窗口**：任务动作不是 `powershell.exe`，而是 `wscript.exe //B //Nologo run_checkin_hidden.vbs`，由 VBS 以 `Run(cmd, 0, True)` 隐藏启动 PowerShell；`run_checkin.ps1` 内部同步上游脚本也改为同进程执行，不再派生第二个 `powershell.exe`。需要你看到的只有两种情况：手动运行时停留的 15 秒，以及签到失败时的置顶弹窗。
+**全程无窗口**：任务动作不是 `powershell.exe`，而是 `wscript.exe //B //Nologo run_checkin_hidden.vbs`，由 VBS 以 `Run(cmd, 0, True)` 隐藏启动 PowerShell；`run_checkin.ps1` 内部同步上游脚本也改为同进程执行，不再派生第二个 `powershell.exe`，跑完直接退出、不做任何停留。唯一会出现在桌面的是**签到失败时的置顶弹窗**。
 
 删除任务：
 
