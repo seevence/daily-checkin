@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # 签到依赖本机登录态/客户端，CI 只做静态校验，不执行任何签到
+      - name: PowerShell 语法检查
+        shell: pwsh
+        run: |
+          $failed = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
+            if ($errors -and $errors.Count -gt 0) {
+              $failed++
+              Write-Host "::error file=$($_.FullName)::$($errors[0].Message)"
+            }
+          }
+          if ($failed -gt 0) { exit 1 }
+
+      - name: Node 语法检查
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Recurse -File -Include *.js,*.cjs,*.mjs |
+            Where-Object { $_.FullName -notmatch 'node_modules' }
+          foreach ($f in $files) {
+            node --check $f.FullName
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+      - name: Python 语法检查
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Recurse -File -Filter *.py
+          foreach ($f in $files) {
+            python -m py_compile $f.FullName
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
