@@ -97,21 +97,35 @@ if ($node -and (Test-Path $dshCli)) {
 $doubaoProbe = Join-Path $root "tools\doubao_probe.mjs"
 if ($node -and (Test-Path $doubaoProbe)) {
     Push-Location (Join-Path $root "tools")
-    $out = & $node.Source $doubaoProbe 2>&1
-    Pop-Location
-    $out | ForEach-Object { Write-Log ("[豆包] " + $_) }
-    $jsonLine = ($out | Where-Object { $_ -match '"checkedIn"' } | Select-Object -Last 1)
-    if ($jsonLine) {
+    # 豆包由 DoubaoCheckin 并行点击，登录后 1 分钟可能还没点完：
+    # 未签到时每 15 秒重试一次，最多 3 次，避免把「还没点」误报成失败
+    $status = $null
+    $jsonLine = $null
+    for ($i = 1; $i -le 3; $i++) {
+        $out = & $node.Source $doubaoProbe 2>&1
+        $out | ForEach-Object { Write-Log ("[豆包] " + $_) }
+        $jsonLine = ($out | Where-Object { $_ -match '"checkedIn"' } | Select-Object -Last 1)
+        if (-not $jsonLine) { break }
         try {
             $status = (($jsonLine -replace '^\s*STATUS\s*', '') | ConvertFrom-Json)
-            if (-not $status.checkedIn) {
-                $failures += "豆包：服务端未确认签到（连续天数 $($status.continuousDays)）。常见原因：接口返回 710010702 系统错误，或 DoubaoCheckin 没能点中「立即签到」"
-            }
         } catch {
-            $failures += "豆包：状态解析失败（$jsonLine）"
+            $status = $null
+            break
         }
-    } else {
+        if ($status.checkedIn) { break }
+        if ($i -lt 3) {
+            Write-Log "[豆包] 尚未确认签到，15 秒后重试（第 $i 次）"
+            Start-Sleep -Seconds 15
+        }
+    }
+    Pop-Location
+
+    if (-not $jsonLine) {
         $failures += "豆包：查询状态失败，未拿到 checkedIn"
+    } elseif (-not $status) {
+        $failures += "豆包：状态解析失败（$jsonLine）"
+    } elseif (-not $status.checkedIn) {
+        $failures += "豆包：服务端未确认签到（连续天数 $($status.continuousDays)）。常见原因：接口返回 710010702 系统错误，或 DoubaoCheckin 没能点中「立即签到」"
     }
 } else {
     Write-Log "[豆包] 未找到状态脚本，跳过"
