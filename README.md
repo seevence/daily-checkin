@@ -127,3 +127,23 @@ powershell -ExecutionPolicy Bypass -File .\update_scripts.ps1
 - 客户端升级可能改变凭据格式或接口，届时需要更新 `trae/` 或 `workbuddy/` 下的复用脚本。
 - 两个项目均为逆向自官方客户端的非公开实现，使用前已知悉相关服务条款风险。
 - 旧的「抓包填 config.yaml 重放」方案已移除（WorkBuddy 签到需要设备令牌，纯 cookie 重放不稳定）。
+
+## 免责声明
+
+- 本项目仅用于**自动化本人账号**的每日签到，不涉及批量账号、刷量、绕过验证或任何形式的权益套利。
+- 除 `kgwl886/daily-checkin` 的点击流程外，其余实现均为逆向自官方客户端的非公开接口/凭据格式，**可能随时失效**，也可能与相关产品的服务条款存在冲突，请自行判断并承担使用风险。
+- 本项目按「现状」提供，不对签到成功、积分到账或账号安全作任何担保。
+
+## 许可证与第三方
+
+本项目自身代码采用 [MIT License](LICENSE)。
+
+`trae/`、`workbuddy/`、`doubao-cdp/` 为第三方开源脚本的二次分发，均为 MIT 协议，版权归原作者：
+
+| 目录 | 上游项目 | 协议 |
+| --- | --- | --- |
+| `trae/` | [auphaser/trae-work-checkin-plus](https://github.com/auphaser/trae-work-checkin-plus) | MIT |
+| `workbuddy/` | [88lin/workbuddy-auto-signin](https://github.com/88lin/workbuddy-auto-signin) | MIT |
+| `doubao-cdp/` | [kgwl886/daily-checkin](https://github.com/kgwl886/daily-checkin) | MIT（附原 LICENSE） |
+
+`WorkBuddy 国际版` 依赖 npm 包 [dsh-checkin-all](https://github.com/AIcivilization/dsh-checkin-all)（MIT），通过 `tools/package.json` 安装，不随仓库分发。
