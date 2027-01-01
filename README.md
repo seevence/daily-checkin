@@ -120,6 +120,7 @@ powershell -ExecutionPolicy Bypass -File .\update_scripts.ps1
 ## 常见问题
 
 - 日志里 WorkBuddy 出现 `"http": 400, "msg": "今天已签到，请明天再来"`：说明今天已经领过，属正常，不是失败。
+- WorkBuddy 报 `HELPER_TIMEOUT / 凭据处理超时`：Electron 凭据助手偶发超时，脚本会自动隔 20 秒重试一次；仍失败就重新登录客户端。
 - 提示 `HELPER_PROTOCOL` 或 `RUNTIME_NOT_FOUND`：脚本没找到客户端运行时，手动指定 `$env:WORKBUDDY_EXE` 指向当前版本的 `WorkBuddy-app.exe`。
 - Trae 提示找不到登录态：确认 `%APPDATA%\Trae CN\User\globalStorage\storage.json` 存在，并在客户端重新登录一次。
 - 客户端升级后脚本失效：去两个上游仓库更新 `trae/` 或 `workbuddy/` 下的脚本。

@@ -67,6 +67,13 @@ if ($py -and $env:WORKBUDDY_EXE) {
     $env:PYTHONIOENCODING = "utf-8"
     $out = & $py.Source "workbuddy\signin.py" "all" 2>&1
     $out | ForEach-Object { Write-Log ("[WorkBuddy] " + $_) }
+    # 凭据助手偶发超时（Electron 解密子进程没及时返回）：隔 20 秒重试一次
+    if ($LASTEXITCODE -ne 0 -and (($out -join " ") -match "HELPER_TIMEOUT|凭据处理超时")) {
+        Write-Log "[WorkBuddy] 凭据助手超时，20 秒后重试一次"
+        Start-Sleep -Seconds 20
+        $out = & $py.Source "workbuddy\signin.py" "all" 2>&1
+        $out | ForEach-Object { Write-Log ("[WorkBuddy] " + $_) }
+    }
     if ($LASTEXITCODE -ne 0) {
         Write-Log "[WorkBuddy] 失败，退出码 $LASTEXITCODE"
         $m = [regex]::Match(($out -join " "), '"report"\s*:\s*"([^"]+)"')
