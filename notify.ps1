@@ -38,7 +38,13 @@ function Show-FailureNotification {
 
         $form.Controls.Add($box)
         $form.Controls.Add($btn)
-        $form.Add_Shown({ $timer.Start() })
+        $form.Add_Shown({
+            $timer.Start()
+            # 弹到最前 + 提示音，避免被其他窗口挡住而错过
+            $form.Activate()
+            $form.BringToFront()
+            try { [System.Media.SystemSounds]::Exclamation.Play() } catch {}
+        })
         [void]$form.ShowDialog()
     } catch {
         Write-Output ("[通知] 弹窗失败：" + $_.Exception.Message)

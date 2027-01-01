@@ -104,7 +104,7 @@ powershell -ExecutionPolicy Bypass -File .\update_scripts.ps1
 
 ## 失败通知
 
-任一平台失败时，`run_checkin.ps1` 会在桌面弹出置顶窗口（[notify.ps1](notify.ps1)），列出每个平台的失败原因，30 秒后自动关闭，也可点「知道了」：
+任一平台失败时，`run_checkin.ps1` 会在桌面弹出置顶窗口（[notify.ps1](notify.ps1)），列出每个平台的失败原因，**置顶 + 提示音**，30 秒后自动关闭，也可点「知道了」：
 
 - Trae：脚本报错原文
 - WorkBuddy 国内：接口返回的 `report`（如「服务端拒绝认证（HTTP 401）」）
@@ -113,7 +113,9 @@ powershell -ExecutionPolicy Bypass -File .\update_scripts.ps1
 
 失败时脚本退出码为 1，任务计划里也能看到；全部成功时不弹任何窗口。计划任务经 `wscript` 无窗口启动，跑完即退出，不会停留终端窗口。
 
-豆包的状态检查带重试：未签到时每 15 秒重试、最多 3 次，避免和 `DoubaoCheckin` 的点击任务并发时误报。
+豆包的状态检查带重试：未签到时每 15 秒重试、最多 3 次，避免和 `DoubaoCheckin` 的点击任务并发时误报。豆包自己的任务如果失败（退出码非 0），会由 `run_doubao_hidden.vbs` 直接弹窗，不依赖统一任务。
+
+豆包是否会打开客户端：**已签到时只读接口，完全不启动/重启客户端**；只有未签到时才需要带调试端口启动客户端、点完再恢复正常启动，因此每天最多短暂开关一次。
 
 ## 常见问题
 

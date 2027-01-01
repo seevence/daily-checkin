@@ -83,14 +83,15 @@ let launched = false
 let code = 1
 
 async function run() {
+    // 先只查接口：已签到就完全不动客户端（避免不必要的重启/闪窗）
+    if ((await status()).checkedIn) { log('今天已签到，无需点击'); return 0 }
+
     launched = await ensureDebugInstance()
     const browser = await chromium.connectOverCDP(BASE)
     try {
         const ctx = browser.contexts()[0]
         const page = ctx.pages().find((p) => /doubao-chat\/chat/.test(p.url())) || ctx.pages()[0]
         if (!page) { log('没有可用的页面'); return 2 }
-
-        if ((await status()).checkedIn) { log('今天已签到，无需点击'); return 0 }
 
         let btn = await findButton(page)
         if (!btn) { log('没找到「立即签到」按钮（可能本轮 UI 未渲染）'); return 2 }
