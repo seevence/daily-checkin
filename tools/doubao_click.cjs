@@ -3,35 +3,33 @@ const { chromium } = require("d:/claude_code_project/tools/edge-cdp/node_modules
   const browser = await chromium.connectOverCDP("http://127.0.0.1:9223");
   const ctx = browser.contexts()[0];
   const page = ctx.pages().find(p => /doubao-chat\/chat/.test(p.url())) || ctx.pages()[0];
-  const info = await page.evaluate(() => {
-    const span = [...document.querySelectorAll("span")].find(e => (e.textContent || "").trim() === "立即签到");
-    if (!span) return { found: false };
-    let node = span, chain = [];
-    for (let i = 0; i < 5 && node; i++, node = node.parentElement) {
-      const r = node.getBoundingClientRect();
-      chain.push({ tag: node.tagName, cls: (node.className || "").toString().slice(0, 60), w: Math.round(r.width), h: Math.round(r.height), disabled: node.disabled === true, pe: getComputedStyle(node).pointerEvents });
+  const hits = [];
+  page.on("request", r => {
+    if (/campaign|checkin|signin|sign_in|incentive/i.test(r.url())) {
+      hits.push({ kind: "req", method: r.method(), url: r.url().slice(0, 300), body: (r.postData() || "").slice(0, 400) });
     }
-    return { found: true, chain };
   });
-  console.log("CHAIN", JSON.stringify(info));
-  if (info.found) {
-    const clicked = await page.evaluate(async () => {
-      const span = [...document.querySelectorAll("span")].find(e => (e.textContent || "").trim() === "立即签到");
-      let btn = span;
-      while (btn && btn.tagName !== "BUTTON" && btn.parentElement) btn = btn.parentElement;
-      const target = btn || span;
-      const r = target.getBoundingClientRect();
-      const opts = { bubbles: true, cancelable: true, composed: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, button: 0, pointerType: "mouse", isPrimary: true };
-      target.dispatchEvent(new PointerEvent("pointerdown", opts));
-      target.dispatchEvent(new MouseEvent("mousedown", opts));
-      target.dispatchEvent(new PointerEvent("pointerup", opts));
-      target.dispatchEvent(new MouseEvent("mouseup", opts));
-      target.dispatchEvent(new MouseEvent("click", opts));
-      await new Promise(r => setTimeout(r, 2500));
-      const t = document.body.innerText || "";
-      return { target: target.tagName, after: t.split("\n").filter(l => /签到|领取|额度|失败|错误/.test(l)).slice(0, 8) };
-    });
-    console.log("CLICK", JSON.stringify(clicked));
-  }
+  page.on("response", async r => {
+    if (/campaign|checkin|signin|sign_in|incentive/i.test(r.url())) {
+      let body = "";
+      try { body = (await r.text()).slice(0, 400); } catch {}
+      hits.push({ kind: "res", status: r.status(), url: r.url().slice(0, 300), body });
+    }
+  });
+
+  const rect = await page.evaluate(() => {
+    const b = [...document.querySelectorAll("button")].find(e => (e.textContent || "").trim() === "立即签到");
+    if (!b) return null;
+    const r = b.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  if (!rect) { console.log("BUTTON_NOT_FOUND"); await browser.close(); return; }
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: rect.x, y: rect.y });
+  await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: rect.x, y: rect.y, button: "left", clickCount: 1 });
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: rect.x, y: rect.y, button: "left", clickCount: 1 });
+  await new Promise(r => setTimeout(r, 4000));
+  console.log("CLICK_AT", JSON.stringify(rect));
+  console.log("NETWORK", JSON.stringify(hits.slice(-6), null, 1));
   await browser.close();
 })().catch(e => { console.log("ERR", e.message); process.exit(1); });

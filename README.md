@@ -7,7 +7,7 @@
 | Trae | [auphaser/trae-work-checkin-plus](https://github.com/auphaser/trae-work-checkin-plus)（SkillHub 4.3k 下载） | 读取 `%APPDATA%\Trae CN\User\globalStorage\storage.json` 里的加密登录态，AES-128-CBC 解密出令牌（临期自动用 refreshToken 换新），调用 `POST https://api.trae.cn/trae/api/v2/ug/checkin_credits/claim` |
 | WorkBuddy 国内 | [88lin/workbuddy-auto-signin](https://github.com/88lin/workbuddy-auto-signin)（2.7k stars） | 读取 `%LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\workbuddy-desktop.info`，用本机客户端自带 Electron 运行时解密 `sym-v1` 信封，调用 `POST https://www.workbuddy.cn/v2/billing/meter/daily-checkin` |
 | WorkBuddy 国际版 | [AIcivilization/dsh-checkin-all](https://github.com/AIcivilization/dsh-checkin-all)（npm `dsh-checkin-all`） | `buddy-intl` 走 `workbuddy.ai` 浏览器授权一次，之后 refresh_token 自动续期，调用 `POST https://www.workbuddy.ai/v2/billing/meter/daily-checkin`（每天 25 积分） |
-| 豆包 | [kgwl886/daily-checkin](https://github.com/kgwl886/daily-checkin) | 官方领取接口要求客户端 SDK 生成的 `biz_params`（纯 HTTP 返回 710010702），只能启动客户端扫「立即签到」并真实点击；任务 `DoubaoCheckin`（登录时 + 10:05） |
+| 豆包 | 自研 `tools/doubao_checkin.mjs`（CDP 点击官方按钮） | 官方领取请求需要客户端 JS 现场生成的签名参数，纯 HTTP 调用返回 `710010702`；因此启动带调试端口的客户端，用 CDP 原生鼠标事件点「立即签到」，再回查接口确认。任务 `DoubaoCheckin`（登录时 + 10:05） |
 
 接口都按天幂等：已签到会返回「今天已签到」，重复执行不会重复发放。
 
@@ -17,15 +17,17 @@
 daily_checkin/
 ├── run_checkin.ps1       # 统一入口：更新 → Trae → WorkBuddy 国内 → 国际版 → 豆包状态
 ├── run_checkin_hidden.vbs# 无窗口启动器（任务计划用）
+├── run_doubao_hidden.vbs # 豆包签到无窗口启动器
 ├── notify.ps1            # 失败弹窗
 ├── update_scripts.ps1    # 同步上游脚本
 ├── register_task.ps1     # 注册 Windows 每日定时任务
 ├── trae/                 # Trae 复用脚本（Node）
 ├── workbuddy/            # WorkBuddy 国内复用脚本（Python）
-├── tools/                # dsh-checkin-all（国际版）+ 豆包 Cookie/状态脚本
+├── tools/                # dsh-checkin-all（国际版）+ 豆包 Cookie/状态/签到脚本
 │   ├── doubao_login.mjs  # 从本机豆包客户端读 Cookie 存入凭据
-│   └── doubao_probe.mjs  # 只读查询豆包签到状态
-├── doubao-cdp/           # 豆包点击工具（kgwl886/daily-checkin）
+│   ├── doubao_probe.mjs  # 只读查询豆包签到状态
+│   └── doubao_checkin.mjs# CDP 点击官方「立即签到」并回查
+├── doubao-cdp/           # 旧方案：kgwl886/daily-checkin（UI 改版后已由上面的脚本取代）
 │   ├── checkin.ps1
 │   └── apps_config.json  # 只启用「豆包」，其余客户端已禁用
 └── logs/
@@ -119,6 +121,7 @@ powershell -ExecutionPolicy Bypass -File .\update_scripts.ps1
 - 提示 `HELPER_PROTOCOL` 或 `RUNTIME_NOT_FOUND`：脚本没找到客户端运行时，手动指定 `$env:WORKBUDDY_EXE` 指向当前版本的 `WorkBuddy-app.exe`。
 - Trae 提示找不到登录态：确认 `%APPDATA%\Trae CN\User\globalStorage\storage.json` 存在，并在客户端重新登录一次。
 - 客户端升级后脚本失效：去两个上游仓库更新 `trae/` 或 `workbuddy/` 下的脚本。
+- 豆包没签上：看 `logs/doubao-checkin.log` 的退出码——`2` 没找到「立即签到」按钮（UI 未渲染或改版，可调整 `tools/doubao_checkin.mjs` 里的按钮文案正则）、`3` 服务端未确认（如 710010702）、`1` 客户端启动失败（检查 `DOUBAO_EXE` 路径）。
 
 ## 说明与风险
 

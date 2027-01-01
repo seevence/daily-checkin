@@ -23,15 +23,15 @@ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger @($daily, $l
     -Description "每天自动领取 Trae / WorkBuddy 签到积分" -Force | Out-Null
 
 # 豆包：登录时 + 每天 10:05 点击客户端「立即签到」，同样无窗口启动
-$doubaoRoot = Join-Path $root "doubao-cdp"
-if (Test-Path (Join-Path $doubaoRoot "run_hidden.vbs")) {
+$doubaoVbs = Join-Path $root "run_doubao_hidden.vbs"
+if (Test-Path $doubaoVbs) {
     $doubaoAction = New-ScheduledTaskAction -Execute "wscript.exe" `
-        -Argument "//B //Nologo `"$doubaoRoot\run_hidden.vbs`"" `
-        -WorkingDirectory $doubaoRoot
+        -Argument "//B //Nologo `"$doubaoVbs`"" `
+        -WorkingDirectory $root
     $doubaoDaily = New-ScheduledTaskTrigger -Daily -At "10:05"
     Register-ScheduledTask -TaskName "DoubaoCheckin" -Action $doubaoAction -Trigger @($logon, $doubaoDaily) -Settings $settings `
-        -Description "豆包每日签到（CDP 点击客户端按钮）" -Force | Out-Null
-    Write-Host "已注册计划任务 [DoubaoCheckin]：登录时 + 每天 10:05（无窗口）"
+        -Description "豆包每日签到（CDP 点击官方按钮）" -Force | Out-Null
+    Write-Host "已注册计划任务 [DoubaoCheckin]：登录时 + 每天 10:05（CDP 点击，无窗口）"
 }
 
 # 更新逻辑已合并进 run_checkin.ps1（串行：先更新脚本、再签到），这里清理旧的独立任务，避免并发

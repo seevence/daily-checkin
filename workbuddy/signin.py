@@ -104,6 +104,9 @@ RUNTIME_LAYOUTS = {
 #  JSON 结构与桌面端一致，签到/成长中心接口全部照常工作）
 CLI_AUTH_BASENAME = os.path.join("CodeBuddyExtension", "Data", "Public", "auth",
                                  "Tencent-Cloud.coding-copilot.info")
+# Windows VSCode CodeBuddy 扩展凭据（issue #69 实测：明文 JSON、结构与 CLI 一致）。
+VSCODE_AUTH_BASENAME = os.path.join("CodeBuddyExtension", "Data", "Public", "auth",
+                                    "Tencent-Cloud.coding-copilot@vscode.info")
 
 # 伪 HTTP 码：区分"没拿到响应"的两种原因
 CODE_NO_NETWORK = -1   # 连不上/超时
@@ -832,6 +835,7 @@ def find_auth_file():
         os.path.join(new_auth_dir, "workbuddy-desktop-ai.info"),              # 5.13.1+ 桌面端（AI 版）
         os.path.join(local, AI_AUTH_BASENAME),                                # Windows 桌面端（AI 版，旧位置）
         os.path.join(local, CLI_AUTH_BASENAME),                               # Windows CodeBuddy CLI / 插件
+        os.path.join(local, VSCODE_AUTH_BASENAME),                            # Windows VSCode CodeBuddy 扩展
         os.path.join(home, "Library", "Application Support", AUTH_BASENAME),  # macOS 桌面端（旧位置）
         os.path.join(xdg_data, CLI_AUTH_BASENAME),                            # Linux CodeBuddy CLI
     ]
@@ -963,6 +967,9 @@ def _try_lock(handle):
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+_REGISTRY_LOCK_BUSY = "账号清单正被另一个进程占用，请稍后重试"
+
+
 def _acquire_registry_lock(handle, timeout):
     """尝试获取清单锁；拿不到就短睡重试，超时抛 AccountsError。"""
     deadline = time.monotonic() + timeout
@@ -972,7 +979,7 @@ def _acquire_registry_lock(handle, timeout):
             return
         except OSError:
             if time.monotonic() >= deadline:
-                raise AccountsError("ERROR", "账号清单正被另一个进程占用，请稍后重试")
+                raise AccountsError("ERROR", _REGISTRY_LOCK_BUSY)
             time.sleep(0.05)
 
 
@@ -996,12 +1003,27 @@ def _registry_lock(timeout=REGISTRY_LOCK_TIMEOUT):
     账号管理命令与定时任务可能同时运行：_record_account_run 若读到旧清单后再写回，
     期间完成的 unbind 会被复活（条目还在、快照已删）。所以所有 load→修改→save 都
     必须在同一把跨进程锁里完成。
+
+    打开锁文件与等待抢锁共用同一份 timeout 预算：Windows 下并发创建锁文件或安全
+    软件瞬时扫描可能让 open() 短暂抛 PermissionError，这里短退避重试并在超时后
+    统一抛 AccountsError；POSIX 的权限拒绝多为持久问题，仍立即原样抛出。
     """
     directory = accounts_dir()
     os.makedirs(directory, exist_ok=True)
-    handle = open(os.path.join(directory, REGISTRY_LOCK_NAME), "a+b")
+    lock_path = os.path.join(directory, REGISTRY_LOCK_NAME)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            handle = open(lock_path, "a+b")
+            break
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            if time.monotonic() >= deadline:
+                raise AccountsError("ERROR", _REGISTRY_LOCK_BUSY) from None
+            time.sleep(0.05)
     try:
-        _acquire_registry_lock(handle, timeout)
+        _acquire_registry_lock(handle, max(0.0, deadline - time.monotonic()))
         try:
             yield
         finally:
@@ -1591,7 +1613,11 @@ def build_headers(session):
         "X-User-Id": uid,
         "User-Agent": "WorkBuddy",
     }
-    if account.get("enterpriseId"):
+    # 企业版登录态（account.type 为 ultimate/exclusive/enterprise，忽略大小写）下
+    # 服务端按企业上下文拒绝签到（code=10001 企业账号不支持该操作）；不发送企业头，
+    # 按个人身份领取（issue #17）。
+    account_type = str(account.get("type") or "").lower()
+    if account.get("enterpriseId") and account_type not in ("ultimate", "exclusive", "enterprise"):
         headers["X-Enterprise-Id"] = account["enterpriseId"]
         headers["X-Tenant-Id"] = account["enterpriseId"]
     if auth.get("domain"):
