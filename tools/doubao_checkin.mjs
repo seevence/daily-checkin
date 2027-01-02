@@ -17,6 +17,9 @@ const APP = process.env.DOUBAO_EXE || 'D:\\software\\Doubao\\app\\Doubao.exe'
 const PORT = Number(process.env.DOUBAO_DEBUG_PORT || 9223)
 const BASE = `http://127.0.0.1:${PORT}`
 const LOG = join(here, '..', 'logs', 'doubao-checkin.log')
+const UNLOCK_SETTLE_MS = 60_000   // 解锁后再等 1 分钟，等系统/客户端稳定
+const PORT_WAIT_MS = 120_000      // 冷启动可能很慢
+const BUTTON_WAIT_MS = 120_000    // 页面渲染 + 卡片出现
 
 function log(msg) {
     const line = `${new Date().toISOString()} ${msg}`
@@ -26,6 +29,29 @@ function log(msg) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const killApp = () => { try { execSync('taskkill /F /IM Doubao.exe /T', { stdio: 'ignore' }) } catch {} }
+
+// 锁屏时 LogonUI.exe 会常驻；用它判断当前会话是否已解锁
+function sessionLocked() {
+    try {
+        const out = execSync('tasklist /FI "IMAGENAME eq LogonUI.exe" /NH', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+        return /LogonUI/i.test(out)
+    } catch { return false }
+}
+
+async function waitUnlocked(maxMs = 20 * 60_000) {
+    if (!sessionLocked()) return
+    log('检测到锁屏，等待解锁后再继续')
+    const start = Date.now()
+    while (Date.now() - start < maxMs) {
+        await sleep(5000)
+        if (!sessionLocked()) {
+            log(`已解锁，等待 ${UNLOCK_SETTLE_MS / 1000} 秒再启动客户端`)
+            await sleep(UNLOCK_SETTLE_MS)
+            return
+        }
+    }
+    throw new Error('等待解锁超时')
+}
 
 async function portAlive() {
     try {
@@ -41,11 +67,15 @@ async function ensureDebugInstance() {
     killApp()
     await sleep(2500)
     spawn(APP, [`--remote-debugging-port=${PORT}`], { detached: true, stdio: 'ignore' }).unref()
-    for (let i = 0; i < 40; i++) {
+    const start = Date.now()
+    while (Date.now() - start < PORT_WAIT_MS) {
         await sleep(1000)
-        if (await portAlive()) return true
+        if (await portAlive()) {
+            log(`调试端口就绪（${Math.round((Date.now() - start) / 1000)} 秒）`)
+            return true
+        }
     }
-    throw new Error('调试端口未就绪')
+    throw new Error(`调试端口 ${PORT_WAIT_MS / 1000} 秒内未就绪`)
 }
 
 async function findButton(page) {
@@ -79,22 +109,46 @@ async function status() {
     catch (e) { return { error: e.constructor?.name || 'ERROR', message: e.message } }
 }
 
+async function waitButton(page, timeoutMs) {
+    const start = Date.now()
+    let reloaded = false
+    while (Date.now() - start < timeoutMs) {
+        const btn = await findButton(page)
+        if (btn) return btn
+        // 页面可能停在旧路由：到一半时间还没出现就刷新一次
+        if (!reloaded && Date.now() - start > timeoutMs / 2) {
+            reloaded = true
+            try { await page.reload({ timeout: 15000 }); log('页面已刷新，继续等待按钮') } catch {}
+        }
+        await sleep(3000)
+    }
+    return null
+}
+
 let launched = false
 let code = 1
 
 async function run() {
-    // 先只查接口：已签到就完全不动客户端（避免不必要的重启/闪窗）
+    // 先只查接口：已签到就完全不动客户端
     if ((await status()).checkedIn) { log('今天已签到，无需点击'); return 0 }
 
+    // 未签到才需要客户端：先等解锁，再等客户端起来
+    await waitUnlocked()
     launched = await ensureDebugInstance()
+
     const browser = await chromium.connectOverCDP(BASE)
     try {
         const ctx = browser.contexts()[0]
-        const page = ctx.pages().find((p) => /doubao-chat\/chat/.test(p.url())) || ctx.pages()[0]
+        let page = ctx.pages().find((p) => /doubao-chat\/chat/.test(p.url())) || ctx.pages()[0]
+        const pageStart = Date.now()
+        while (!page && Date.now() - pageStart < 60_000) {
+            await sleep(2000)
+            page = ctx.pages().find((p) => /doubao-chat\/chat/.test(p.url())) || ctx.pages()[0]
+        }
         if (!page) { log('没有可用的页面'); return 2 }
 
-        let btn = await findButton(page)
-        if (!btn) { log('没找到「立即签到」按钮（可能本轮 UI 未渲染）'); return 2 }
+        let btn = await waitButton(page, BUTTON_WAIT_MS)
+        if (!btn) { log(`等待 ${BUTTON_WAIT_MS / 1000} 秒仍没找到「立即签到」按钮（UI 未渲染或改版）`); return 2 }
 
         log(`点击按钮「${btn.text}」@(${Math.round(btn.x)},${Math.round(btn.y)})`)
         await clickAt(page, btn)
